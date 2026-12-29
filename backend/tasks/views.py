@@ -18,6 +18,18 @@ class TaskViewSet(viewsets.ModelViewSet):
         serializer.save(created_at=now, locked_until=locked_until)
 
     @action(detail=True, methods=['post'])
+    def start(self, request, pk=None):
+        task = self.get_object()
+        if task.is_completed:
+            return Response(
+                {'hint': 'What is already finished cannot be begun anew.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        task.is_in_progress = not task.is_in_progress
+        task.save(update_fields=['is_in_progress'])
+        return Response(self.get_serializer(task).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
     def complete(self, request, pk=None):
         task = self.get_object()
         now = timezone.now()
@@ -30,6 +42,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             )
 
         task.is_completed = True
+        task.is_in_progress = False
         task.completed_at = now
-        task.save(update_fields=['is_completed', 'completed_at'])
+        task.save(update_fields=['is_completed', 'is_in_progress', 'completed_at'])
         return Response(self.get_serializer(task).data, status=status.HTTP_200_OK)

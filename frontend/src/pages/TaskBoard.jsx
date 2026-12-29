@@ -1,46 +1,109 @@
 import { useEffect, useMemo, useState } from 'react'
+import {
+  Bell,
+  Calendar,
+  Check,
+  CheckCircle2,
+  CircleDot,
+  Clock,
+  HelpCircle,
+  Hourglass,
+  Layers,
+  ListTodo,
+  Lock,
+  Pause,
+  Play,
+  Plus,
+  Search,
+  Settings,
+  Sparkles,
+  Trash2,
+  X,
+  Zap,
+} from 'lucide-react'
+import Sidebar from '../components/Sidebar.jsx'
 
 const API_BASE = '/api/tasks'
 
-function formatCountdown(targetIso, nowMs) {
-  if (!targetIso) return null
-  const diffSec = Math.ceil((new Date(targetIso).getTime() - nowMs) / 1000)
-  if (diffSec <= 0) return '0s'
-  const mins = Math.floor(diffSec / 60)
-  const secs = diffSec % 60
-  return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`
+function getGreeting() {
+  const hr = new Date().getHours()
+  if (hr < 12) return 'Good Morning!'
+  if (hr < 17) return 'Good Afternoon!'
+  return 'Good Evening!'
 }
 
-function formatTimestamp(iso) {
+function formatCountdown(targetIso, nowMs) {
+  if (!targetIso) return '00:00'
+  const diffSec = Math.max(0, Math.ceil((new Date(targetIso).getTime() - nowMs) / 1000))
+  const mins = String(Math.floor(diffSec / 60)).padStart(2, '0')
+  const secs = String(diffSec % 60).padStart(2, '0')
+  return `${mins}:${secs}`
+}
+
+function formatTime(iso) {
   return new Date(iso).toLocaleString([], {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    second: '2-digit',
   })
+}
+
+function CountdownRing({ createdIso, deadlineIso, nowMs }) {
+  const totalMs = Math.max(1, new Date(deadlineIso).getTime() - new Date(createdIso).getTime())
+  const leftMs = Math.max(0, new Date(deadlineIso).getTime() - nowMs)
+  const pct = Math.min(1, Math.max(0, leftMs / totalMs))
+  const radius = 18
+  const circ = 2 * Math.PI * radius
+  const dashOffset = circ * (1 - pct)
+
+  return (
+    <div className="ring-wrap" title="Odd-minute allotted time remaining">
+      <svg width="44" height="44" viewBox="0 0 44 44">
+        <defs>
+          <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#7c3aed" />
+            <stop offset="100%" stopColor="#06b6d4" />
+          </linearGradient>
+        </defs>
+        <circle cx="22" cy="22" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="3.5" />
+        <circle
+          cx="22"
+          cy="22"
+          r={radius}
+          fill="none"
+          stroke="url(#ringGrad)"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={dashOffset}
+          transform="rotate(-90 22 22)"
+        />
+      </svg>
+      <div className="ring-label">{formatCountdown(deadlineIso, nowMs)}</div>
+    </div>
+  )
 }
 
 export default function TaskBoard() {
   const [tasks, setTasks] = useState([])
   const [loading, setLoading] = useState(true)
-  const [submitting, setSubmitting] = useState(false)
+  const [search, setSearch] = useState('')
+  const [prioFilter, setPrioFilter] = useState('All')
+  const [modalOpen, setModalOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [priority, setPriority] = useState('Medium')
   const [estimatedTime, setEstimatedTime] = useState(15)
-  const [filter, setFilter] = useState('all')
+  const [submitting, setSubmitting] = useState(false)
   const [globalHint, setGlobalHint] = useState(null)
   const [cardHints, setCardHints] = useState({})
+  const [dragOverCol, setDragOverCol] = useState(null)
   const [nowMs, setNowMs] = useState(Date.now())
 
   async function fetchTasks() {
     try {
       const res = await fetch(`${API_BASE}/`)
-      if (!res.ok) throw new Error('Failed to load tasks')
-      const data = await res.json()
-      setTasks(data)
-    } catch {
-      setGlobalHint('The board could not reach the keeper of tasks.')
+      if (res.ok) setTasks(await res.json())
     } finally {
       setLoading(false)
     }
@@ -71,40 +134,41 @@ export default function TaskBoard() {
           estimated_time: Number(estimatedTime),
         }),
       })
-      if (!res.ok) {
-        setGlobalHint('The ink refused the parchment. Check your task details.')
-        return
+      if (res.ok) {
+        const created = await res.json()
+        setTasks((prev) => [created, ...prev])
+        setTitle('')
+        setModalOpen(false)
       }
-      const created = await res.json()
-      setTasks((prev) => [created, ...prev])
-      setTitle('')
     } finally {
       setSubmitting(false)
     }
   }
 
+  async function handleStartToggle(taskId) {
+    const res = await fetch(`${API_BASE}/${taskId}/start/`, { method: 'POST' })
+    if (res.ok) {
+      const updated = await res.json()
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)))
+    }
+  }
+
   async function handleComplete(taskId) {
     setGlobalHint(null)
-    try {
-      const res = await fetch(`${API_BASE}/${taskId}/complete/`, {
-        method: 'POST',
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        const hint = data.hint || 'Something unseen stayed your hand.'
-        setCardHints((prev) => ({ ...prev, [taskId]: hint }))
-        setGlobalHint(hint)
-        return
-      }
-      setCardHints((prev) => {
-        const next = { ...prev }
-        delete next[taskId]
-        return next
-      })
-      setTasks((prev) => prev.map((t) => (t.id === taskId ? data : t)))
-    } catch {
-      setGlobalHint('The connection wavered before the seal could break.')
+    const res = await fetch(`${API_BASE}/${taskId}/complete/`, { method: 'POST' })
+    const data = await res.json()
+    if (!res.ok) {
+      const hint = data.hint || 'Something unseen stayed your hand.'
+      setCardHints((prev) => ({ ...prev, [taskId]: hint }))
+      setGlobalHint(hint)
+      return
     }
+    setCardHints((prev) => {
+      const next = { ...prev }
+      delete next[taskId]
+      return next
+    })
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? data : t)))
   }
 
   async function handleDelete(taskId) {
@@ -112,222 +176,629 @@ export default function TaskBoard() {
     setTasks((prev) => prev.filter((t) => t.id !== taskId))
   }
 
-  const enrichedTasks = useMemo(() => {
-    return tasks.map((t) => {
-      const lockedActive = Boolean(
-        t.locked_until && new Date(t.locked_until).getTime() > nowMs,
-      )
-      const deadlinePassed = Boolean(
-        !t.is_completed &&
-          t.is_odd_minute &&
-          t.deadline &&
-          new Date(t.deadline).getTime() < nowMs,
-      )
-      return {
-        ...t,
-        lockedActive,
-        deadlinePassed,
-      }
-    })
+  function handleDragStart(e, task) {
+    e.dataTransfer.setData('text/plain', String(task.id))
+  }
+
+  async function handleDrop(e, targetCol) {
+    e.preventDefault()
+    setDragOverCol(null)
+    const taskId = Number(e.dataTransfer.getData('text/plain'))
+    const task = tasks.find((t) => t.id === taskId)
+    if (!task || task.is_completed) return
+
+    if (targetCol === 'done') {
+      await handleComplete(taskId)
+    } else if (targetCol === 'prog' && !task.is_in_progress) {
+      await handleStartToggle(taskId)
+    } else if (targetCol === 'todo' && task.is_in_progress) {
+      await handleStartToggle(taskId)
+    }
+  }
+
+  const recentBurstCount = useMemo(() => {
+    const twoMinAgo = nowMs - 2 * 60 * 1000
+    return tasks.filter((t) => new Date(t.created_at).getTime() >= twoMinAgo).length
   }, [tasks, nowMs])
 
-  const stats = useMemo(() => {
-    const total = enrichedTasks.length
-    const completed = enrichedTasks.filter((t) => t.is_completed).length
-    const locked = enrichedTasks.filter((t) => !t.is_completed && t.lockedActive).length
-    const pending = total - completed
-    return { total, pending, completed, locked }
-  }, [enrichedTasks])
+  const enriched = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return tasks
+      .filter((t) => !q || t.title.toLowerCase().includes(q))
+      .filter((t) => prioFilter === 'All' || t.priority === prioFilter)
+      .map((t) => ({
+        ...t,
+        lockedActive: Boolean(t.locked_until && new Date(t.locked_until).getTime() > nowMs),
+      }))
+  }, [tasks, search, prioFilter, nowMs])
 
-  const filteredTasks = useMemo(() => {
-    if (filter === 'pending') return enrichedTasks.filter((t) => !t.is_completed)
-    if (filter === 'completed') return enrichedTasks.filter((t) => t.is_completed)
-    if (filter === 'locked') return enrichedTasks.filter((t) => !t.is_completed && t.lockedActive)
-    return enrichedTasks
-  }, [enrichedTasks, filter])
+  const todoTasks = enriched.filter((t) => !t.is_completed && !t.is_in_progress)
+  const inProgressTasks = enriched.filter((t) => !t.is_completed && t.is_in_progress)
+  const completedTasks = enriched.filter((t) => t.is_completed)
+  const lockedCount = enriched.filter((t) => !t.is_completed && t.lockedActive).length
 
   return (
-    <div className="container">
-      <header className="header">
-        <div>
-          <h1>Smart Task Board</h1>
-          <p className="subtitle">
-            Create tasks, mind the clock, and uncover the hidden rules of completion.
-          </p>
-        </div>
-      </header>
+    <div className="app-shell">
+      <Sidebar onOpenAdd={() => setModalOpen(true)} />
 
-      <section className="stats">
-        <div className="stat-card">
-          <div className="stat-label">Total</div>
-          <div className="stat-value">{stats.total}</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-label">Pending</div>
-          <div className="stat-value">{stats.pending}</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-label">Completed</div>
-          <div className="stat-value">{stats.completed}</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-label">Locked</div>
-          <div className="stat-value">{stats.locked}</div>
-        </div>
-      </section>
+      <main className="main-area">
+        <header className="topbar">
+          <div className="greeting">
+            <h1>{getGreeting()}</h1>
+            <p>Manage, prioritize, and complete your tasks with smart rules.</p>
+          </div>
 
-      <form className="task-form" onSubmit={handleCreate}>
-        <div className="field">
-          <label htmlFor="task-title">Task Title</label>
-          <input
-            id="task-title"
-            type="text"
-            placeholder="e.g. Review architecture notes"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-          />
-        </div>
+          <div className="topbar-actions">
+            <div className="search-box">
+              <Search size={16} />
+              <input
+                type="text"
+                placeholder="Search tasks..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
 
-        <div className="field">
-          <label htmlFor="task-priority">Priority</label>
-          <select
-            id="task-priority"
-            value={priority}
-            onChange={(e) => setPriority(e.target.value)}
+            <button
+              type="button"
+              className="bell-btn"
+              title="Recent hints"
+              onClick={() =>
+                setGlobalHint(
+                  globalHint || 'No new whispers right now. Try completing a task.',
+                )
+              }
+            >
+              <Bell size={18} />
+              {globalHint && <span className="bell-dot" />}
+            </button>
+
+            <button
+              type="button"
+              className="btn-add"
+              onClick={() => setModalOpen(true)}
+            >
+              <Plus size={16} strokeWidth={2.5} />
+              <span>Add Task</span>
+            </button>
+          </div>
+        </header>
+
+        {!loading && tasks.length === 0 ? (
+          <section className="empty-hero">
+            <span className="empty-hero-badge">
+              <Sparkles size={14} />
+              Fresh Workspace
+            </span>
+
+            <svg
+              width="96"
+              height="96"
+              viewBox="0 0 96 96"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <circle cx="48" cy="48" r="44" fill="#EDE9FE" />
+              <rect x="24" y="24" width="48" height="52" rx="12" fill="#FFFFFF" stroke="#C4B5FD" strokeWidth="2" />
+              <path d="M35 42L40 47L50 36" stroke="#16A34A" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+              <rect x="54" y="40" width="11" height="4" rx="2" fill="#CBD5E1" />
+              <path d="M35 56L40 61L50 50" stroke="#7C3AED" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+              <rect x="54" y="54" width="11" height="4" rx="2" fill="#CBD5E1" />
+              <circle cx="71" cy="25" r="10" fill="#6344E8" />
+              <path d="M71 21V29M67 25H75" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
+
+            <h2>Every great day starts with one task.</h2>
+            <p>
+              Add all your tasks here and let&apos;s manage them together—prioritize
+              what matters, stay ahead of the clock, and build unstoppable momentum.
+            </p>
+
+            <button
+              type="button"
+              className="btn-add empty-hero-cta"
+              onClick={() => setModalOpen(true)}
+            >
+              <Plus size={18} strokeWidth={2.5} />
+              <span>Add Your First Task</span>
+            </button>
+
+            <div className="empty-hero-pillars">
+              <div className="pillar">
+                <div className="pillar-icon">
+                  <Zap size={16} />
+                </div>
+                <div>
+                  <strong>Prioritize Smart</strong>
+                  <span>Start small to unlock your highest-impact goals.</span>
+                </div>
+              </div>
+              <div className="pillar">
+                <div className="pillar-icon">
+                  <Hourglass size={16} />
+                </div>
+                <div>
+                  <strong>Mind the Clock</strong>
+                  <span>Track allotted minutes with live countdown rings.</span>
+                </div>
+              </div>
+              <div className="pillar">
+                <div className="pillar-icon">
+                  <CheckCircle2 size={16} />
+                </div>
+                <div>
+                  <strong>Build Momentum</strong>
+                  <span>Move cards from To Do to Completed effortlessly.</span>
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <>
+            <section className="stats-row">
+              <div className="stat-card">
+                <div className="stat-icon purple">
+                  <Layers size={20} />
+                </div>
+                <div>
+                  <div className="stat-num">{enriched.length}</div>
+                  <div className="stat-label">Total Tasks</div>
+                </div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-icon green">
+                  <CheckCircle2 size={20} />
+                </div>
+                <div>
+                  <div className="stat-num">{completedTasks.length}</div>
+                  <div className="stat-label">Completed</div>
+                </div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-icon blue">
+                  <CircleDot size={20} />
+                </div>
+                <div>
+                  <div className="stat-num">{inProgressTasks.length}</div>
+                  <div className="stat-label">In Progress</div>
+                </div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-icon violet">
+                  <Lock size={20} />
+                </div>
+                <div>
+                  <div className="stat-num">{lockedCount}</div>
+                  <div className="stat-label">Locked</div>
+                </div>
+              </div>
+            </section>
+
+            <div className="toolbar-row">
+              <div className="prio-filters">
+                {['All', 'High', 'Medium', 'Low'].map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`pf-btn ${prioFilter === p ? 'active' : ''}`}
+                    onClick={() => setPrioFilter(p)}
+                  >
+                    {p === 'All' ? 'All Priorities' : p}
+                  </button>
+                ))}
+              </div>
+
+              <div className={`burst-meter ${recentBurstCount >= 3 ? 'warn' : ''}`}>
+                <Zap size={14} />
+                <span>
+                  Burst Window: {Math.min(recentBurstCount, 3)} / 3 added in last 2m
+                  {recentBurstCount >= 3 ? ' (Next task locks 5m)' : ''}
+                </span>
+              </div>
+            </div>
+
+            {globalHint && (
+              <div className="hint-toast" role="alert">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <Sparkles size={16} />
+                  Cryptic Hint: &ldquo;{globalHint}&rdquo;
+                </span>
+                <button type="button" onClick={() => setGlobalHint(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            <section className="board-grid">
+          {/* To Do */}
+          <div
+            className={`column ${dragOverCol === 'todo' ? 'drag-over' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragOverCol('todo')
+            }}
+            onDragLeave={() => setDragOverCol(null)}
+            onDrop={(e) => handleDrop(e, 'todo')}
           >
-            <option value="Low">Low</option>
-            <option value="Medium">Medium</option>
-            <option value="High">High</option>
-          </select>
-        </div>
-
-        <div className="field">
-          <label htmlFor="task-time">Estimated Time (min)</label>
-          <input
-            id="task-time"
-            type="number"
-            min="1"
-            max="1440"
-            value={estimatedTime}
-            onChange={(e) => setEstimatedTime(e.target.value)}
-            required
-          />
-        </div>
-
-        <button className="btn btn-primary" type="submit" disabled={submitting}>
-          {submitting ? 'Adding...' : 'Add Task'}
-        </button>
-      </form>
-
-      {globalHint && (
-        <div className="hint-banner" role="alert">
-          <span>Cryptic Hint: &ldquo;{globalHint}&rdquo;</span>
-          <button type="button" onClick={() => setGlobalHint(null)} aria-label="Dismiss hint">
-            ✕
-          </button>
-        </div>
-      )}
-
-      <div className="filters">
-        {[
-          ['all', 'All'],
-          ['pending', 'Pending'],
-          ['completed', 'Completed'],
-          ['locked', 'Locked'],
-        ].map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            className={`filter-pill ${filter === key ? 'active' : ''}`}
-            onClick={() => setFilter(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {loading ? (
-        <div className="empty-state">Loading tasks...</div>
-      ) : filteredTasks.length === 0 ? (
-        <div className="empty-state">No tasks match this view yet.</div>
-      ) : (
-        <div className="task-list">
-          {filteredTasks.map((task) => {
-            const lockLeft = task.lockedActive
-              ? formatCountdown(task.locked_until, nowMs)
-              : null
-            const oddLeft =
-              !task.is_completed && task.is_odd_minute && task.deadline
-                ? formatCountdown(task.deadline, nowMs)
-                : null
-
-            return (
-              <article
-                key={task.id}
-                className={`task-card ${task.is_completed ? 'completed' : ''}`}
+            <div className="column-head todo">
+              <span className="col-title">
+                <ListTodo size={17} />
+                To Do ({todoTasks.length})
+              </span>
+              <button
+                type="button"
+                className="col-plus"
+                onClick={() => setModalOpen(true)}
+                title="Add Task"
               >
-                <div className="task-top">
-                  <div>
-                    <h2 className="task-title">{task.title}</h2>
-                    <div className="badges">
-                      <span className={`badge badge-${task.priority}`}>
-                        {task.priority}
-                      </span>
-                      <span className="badge badge-neutral">
-                        Est. {task.estimated_time} min
-                      </span>
-                      {task.lockedActive && (
-                        <span className="badge badge-locked">
-                          Locked • {lockLeft}
-                        </span>
-                      )}
-                      {task.is_odd_minute && !task.is_completed && (
-                        <span className="badge badge-odd">
-                          {task.deadlinePassed
-                            ? 'Window Elapsed'
-                            : `Window • ${oddLeft}`}
-                        </span>
-                      )}
-                      {task.is_completed && (
-                        <span className="badge badge-done">Completed</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="task-actions">
-                    {!task.is_completed && (
+                <Plus size={16} />
+              </button>
+            </div>
+            <div className="column-body">
+              {loading ? (
+                <div className="empty-col">Loading...</div>
+              ) : todoTasks.length === 0 ? (
+                <div className="empty-col">No tasks in To Do</div>
+              ) : (
+                todoTasks.map((task) => (
+                  <div
+                    key={task.id}
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, task)}
+                    className={`k-card prio-${task.priority}`}
+                  >
+                    <div className="k-card-top">
+                      <h3 className="k-card-title">{task.title}</h3>
                       <button
                         type="button"
-                        className="btn btn-complete"
-                        onClick={() => handleComplete(task.id)}
+                        className="k-del"
+                        onClick={() => handleDelete(task.id)}
+                        title="Delete"
                       >
-                        Complete
+                        <Trash2 size={14} />
                       </button>
+                    </div>
+
+                    <div className="k-meta-row">
+                      <div className="k-badges">
+                        <span className={`prio-pill ${task.priority}`}>
+                          {task.priority}
+                        </span>
+                        <span className="time-chip">
+                          <Clock size={12} /> {task.estimated_time} min
+                        </span>
+                      </div>
+
+                      <div className="k-actions">
+                        {task.lockedActive ? (
+                          <span className="lock-pill">
+                            <Lock size={12} /> {formatCountdown(task.locked_until, nowMs)}
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="icon-action"
+                              title="Move to In Progress"
+                              onClick={() => handleStartToggle(task.id)}
+                            >
+                              <Play size={13} fill="currentColor" />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-action check"
+                              title="Complete Task"
+                              onClick={() => handleComplete(task.id)}
+                            >
+                              <Check size={14} strokeWidth={2.5} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="k-date">
+                      <Calendar size={12} />
+                      Created: {formatTime(task.created_at)}
+                    </div>
+
+                    {cardHints[task.id] && (
+                      <div className="card-hint-box">
+                        <Sparkles size={13} />
+                        <span>&ldquo;{cardHints[task.id]}&rdquo;</span>
+                      </div>
                     )}
-                    <button
-                      type="button"
-                      className="btn btn-delete"
-                      onClick={() => handleDelete(task.id)}
-                    >
-                      Delete
-                    </button>
                   </div>
-                </div>
+                ))
+              )}
+            </div>
+          </div>
 
-                <div className="task-meta">
-                  <span>Created: {formatTimestamp(task.created_at)}</span>
-                  {task.completed_at && (
-                    <span>Completed: {formatTimestamp(task.completed_at)}</span>
-                  )}
-                </div>
+          {/* In Progress */}
+          <div
+            className={`column ${dragOverCol === 'prog' ? 'drag-over' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragOverCol('prog')
+            }}
+            onDragLeave={() => setDragOverCol(null)}
+            onDrop={(e) => handleDrop(e, 'prog')}
+          >
+            <div className="column-head prog">
+              <span className="col-title">
+                <CircleDot size={17} />
+                In Progress ({inProgressTasks.length})
+              </span>
+            </div>
+            <div className="column-body">
+              {inProgressTasks.length === 0 ? (
+                <div className="empty-col">Drag a task here or click Play</div>
+              ) : (
+                inProgressTasks.map((task) => (
+                  <div
+                    key={task.id}
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, task)}
+                    className={`k-card prio-${task.priority}`}
+                  >
+                    <div className="k-card-top">
+                      <h3 className="k-card-title">{task.title}</h3>
+                      <button
+                        type="button"
+                        className="k-del"
+                        onClick={() => handleDelete(task.id)}
+                        title="Delete"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
 
-                {cardHints[task.id] && !task.is_completed && (
-                  <div className="card-hint">&ldquo;{cardHints[task.id]}&rdquo;</div>
-                )}
-              </article>
-            )
-          })}
+                    <div className="k-meta-row">
+                      <div className="k-badges">
+                        <span className={`prio-pill ${task.priority}`}>
+                          {task.priority}
+                        </span>
+                        <span className="time-chip">
+                          <Clock size={12} /> {task.estimated_time} min
+                        </span>
+                      </div>
+
+                      <div className="k-actions">
+                        {task.is_odd_minute && task.deadline && (
+                          <CountdownRing
+                            createdIso={task.created_at}
+                            deadlineIso={task.deadline}
+                            nowMs={nowMs}
+                          />
+                        )}
+                        <button
+                          type="button"
+                          className="icon-action"
+                          title="Move back to To Do"
+                          onClick={() => handleStartToggle(task.id)}
+                        >
+                          <Pause size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-action check"
+                          title="Complete Task"
+                          onClick={() => handleComplete(task.id)}
+                        >
+                          <Check size={14} strokeWidth={2.5} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="k-date">
+                      <Calendar size={12} />
+                      Created: {formatTime(task.created_at)}
+                    </div>
+
+                    {cardHints[task.id] && (
+                      <div className="card-hint-box">
+                        <Sparkles size={13} />
+                        <span>&ldquo;{cardHints[task.id]}&rdquo;</span>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Completed */}
+          <div
+            className={`column ${dragOverCol === 'done' ? 'drag-over' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragOverCol('done')
+            }}
+            onDragLeave={() => setDragOverCol(null)}
+            onDrop={(e) => handleDrop(e, 'done')}
+          >
+            <div className="column-head done">
+              <span className="col-title">
+                <CheckCircle2 size={17} />
+                Completed ({completedTasks.length})
+              </span>
+            </div>
+            <div className="column-body">
+              {completedTasks.length === 0 ? (
+                <div className="empty-col">No completed tasks yet</div>
+              ) : (
+                completedTasks.map((task) => (
+                  <div key={task.id} className="k-card is-done">
+                    <div className="k-card-top">
+                      <h3 className="k-card-title">{task.title}</h3>
+                      <button
+                        type="button"
+                        className="k-del"
+                        onClick={() => handleDelete(task.id)}
+                        title="Delete"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+
+                    <div className="k-meta-row">
+                      <div className="k-badges">
+                        <span className={`prio-pill ${task.priority}`}>
+                          {task.priority}
+                        </span>
+                        <span className="time-chip">
+                          <Clock size={12} /> {task.estimated_time} min
+                        </span>
+                      </div>
+                      <span className="done-circle">
+                        <Check size={14} strokeWidth={3} />
+                      </span>
+                    </div>
+
+                    <div className="k-date">
+                      <Calendar size={12} />
+                      Completed: {formatTime(task.completed_at || task.created_at)}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* System Rules */}
+          <div className="column">
+            <div className="column-head rules">
+              <span className="col-title">
+                <Settings size={17} />
+                System Rules
+              </span>
+            </div>
+            <div className="column-body">
+              <div className="rule-card">
+                <div className="rule-icon">
+                  <Zap size={17} />
+                </div>
+                <div>
+                  <h3>High Priority Gate</h3>
+                  <p>
+                    A High priority task cannot be completed before at least one Low
+                    priority task.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rule-card">
+                <div className="rule-icon">
+                  <Lock size={17} />
+                </div>
+                <div>
+                  <h3>Task Lock Rule</h3>
+                  <p>
+                    If 3 tasks are added within 2 minutes, the 4th task becomes
+                    &ldquo;Locked&rdquo; for 5 minutes.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rule-card">
+                <div className="rule-icon">
+                  <Hourglass size={17} />
+                </div>
+                <div>
+                  <h3>Odd / Even Minute Rule</h3>
+                  <p>
+                    Tasks added at odd minutes must be completed within their allotted
+                    time.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rule-card">
+                <div className="rule-icon">
+                  <HelpCircle size={17} />
+                </div>
+                <div>
+                  <h3>Hidden Logic</h3>
+                  <p>
+                    A task may refuse to complete based on hidden logic, and will show
+                    a cryptic hint.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+          </>
+        )}
+      </main>
+
+      {modalOpen && (
+        <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h2>Add New Task</h2>
+              <button
+                type="button"
+                className="k-del"
+                onClick={() => setModalOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form className="modal-form" onSubmit={handleCreate}>
+              <div className="m-field">
+                <label htmlFor="m-title">Title</label>
+                <input
+                  id="m-title"
+                  type="text"
+                  placeholder="e.g. Review pull request"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div className="m-field">
+                <label htmlFor="m-prio">Priority</label>
+                <select
+                  id="m-prio"
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value)}
+                >
+                  <option value="Low">Low</option>
+                  <option value="Medium">Medium</option>
+                  <option value="High">High</option>
+                </select>
+              </div>
+
+              <div className="m-field">
+                <label htmlFor="m-time">Estimated Time (minutes)</label>
+                <input
+                  id="m-time"
+                  type="number"
+                  min="1"
+                  max="1440"
+                  value={estimatedTime}
+                  onChange={(e) => setEstimatedTime(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => setModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn-add" disabled={submitting}>
+                  {submitting ? 'Creating...' : 'Create Task'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

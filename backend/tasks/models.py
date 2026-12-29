@@ -25,6 +25,7 @@ class Task(models.Model):
         help_text='Estimated time in minutes',
     )
     created_at = models.DateTimeField(default=timezone.now)
+    is_in_progress = models.BooleanField(default=False)
     is_completed = models.BooleanField(default=False)
     completed_at = models.DateTimeField(null=True, blank=True)
     locked_until = models.DateTimeField(null=True, blank=True)

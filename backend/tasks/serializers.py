@@ -20,6 +20,7 @@ class TaskSerializer(serializers.ModelSerializer):
             'priority',
             'estimated_time',
             'created_at',
+            'is_in_progress',
             'is_completed',
             'completed_at',
             'locked_until',
@@ -31,6 +32,7 @@ class TaskSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id',
             'created_at',
+            'is_in_progress',
             'is_completed',
             'completed_at',
             'locked_until',
