@@ -22,6 +22,7 @@ import {
   Zap,
 } from 'lucide-react'
 import Sidebar from '../components/Sidebar.jsx'
+import emptyClipboard from '../assets/empty-clipboard.png'
 
 const API_BASE = '/api/tasks'
 
@@ -262,24 +263,16 @@ export default function TaskBoard() {
               Fresh Workspace
             </span>
 
-            <svg
-              width="96"
-              height="96"
-              viewBox="0 0 96 96"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <circle cx="48" cy="48" r="44" fill="#DBEAFE" />
-              <rect x="24" y="24" width="48" height="52" rx="12" fill="#FFFFFF" stroke="#93C5FD" strokeWidth="2" />
-              <path d="M35 42L40 47L50 36" stroke="#16A34A" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
-              <rect x="54" y="40" width="11" height="4" rx="2" fill="#CBD5E1" />
-              <path d="M35 56L40 61L50 50" stroke="#0F5FE8" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
-              <rect x="54" y="54" width="11" height="4" rx="2" fill="#CBD5E1" />
-              <circle cx="71" cy="25" r="10" fill="#0F5FE8" />
-              <path d="M71 21V29M67 25H75" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" />
-            </svg>
+            <img
+              src={emptyClipboard}
+              alt="Smart Task Board"
+              className="empty-hero-img"
+            />
 
-            <h2>Every great day starts with one task.</h2>
+            <h2>
+              Every great day starts with{' '}
+              <span className="hero-highlight">one task.</span>
+            </h2>
             <p>
               Add all your tasks here and let&apos;s manage them together—prioritize
               what matters, stay ahead of the clock, and build unstoppable momentum.
