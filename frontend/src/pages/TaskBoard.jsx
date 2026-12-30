@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowUpDown,
   Calendar,
@@ -169,6 +170,8 @@ function CountdownRing({ createdIso, deadlineIso, nowMs }) {
 
 export default function TaskBoard() {
   const isMobile = useIsMobile()
+  const location = useLocation()
+  const navigate = useNavigate()
   const [tasks, setTasks] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -182,6 +185,7 @@ export default function TaskBoard() {
   const [title, setTitle] = useState('')
   const [priority, setPriority] = useState('Medium')
   const [estimatedTime, setEstimatedTime] = useState(15)
+  const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [globalHint, setGlobalHint] = useState(null)
   const [cardHints, setCardHints] = useState({})
@@ -192,6 +196,8 @@ export default function TaskBoard() {
     try {
       const res = await fetch(`${API_BASE}/`)
       if (res.ok) setTasks(await res.json())
+    } catch {
+      setGlobalHint('Could not reach the server. Please check that the backend is running.')
     } finally {
       setLoading(false)
     }
@@ -202,6 +208,14 @@ export default function TaskBoard() {
   }, [])
 
   useEffect(() => {
+    if (location.state?.openAdd) {
+      setFormError('')
+      setModalOpen(true)
+      navigate(location.pathname, { replace: true, state: null })
+    }
+  }, [location.state, location.pathname, navigate])
+
+  useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
@@ -209,7 +223,10 @@ export default function TaskBoard() {
   useEffect(() => {
     if (!modalOpen) return
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') setModalOpen(false)
+      if (e.key === 'Escape') {
+        setModalOpen(false)
+        setFormError('')
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -217,7 +234,19 @@ export default function TaskBoard() {
 
   async function handleCreate(e) {
     e.preventDefault()
-    if (!title.trim() || submitting) return
+    if (submitting) return
+    const trimmed = title.trim()
+    const mins = Number(estimatedTime)
+    if (!trimmed) {
+      setFormError('Please enter a task title.')
+      return
+    }
+    if (!Number.isInteger(mins) || mins < 1 || mins > 1440) {
+      setFormError('Estimated time must be a whole number between 1 and 1440 minutes.')
+      return
+    }
+
+    setFormError('')
     setSubmitting(true)
     setGlobalHint(null)
 
@@ -226,61 +255,106 @@ export default function TaskBoard() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title: title.trim(),
+          title: trimmed,
           priority,
-          estimated_time: Number(estimatedTime),
+          estimated_time: mins,
         }),
       })
-      if (res.ok) {
-        const created = await res.json()
-        setTasks((prev) => [created, ...prev])
-        setTitle('')
-        setModalOpen(false)
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        const msg =
+          data?.title?.[0] ||
+          data?.estimated_time?.[0] ||
+          data?.priority?.[0] ||
+          data?.non_field_errors?.[0] ||
+          'Could not create task. Please check your inputs.'
+        setFormError(msg)
+        return
       }
+      setTasks((prev) => [data, ...prev])
+      setTitle('')
+      setFormError('')
+      setModalOpen(false)
+    } catch {
+      setFormError('Network error while creating task. Please try again.')
     } finally {
       setSubmitting(false)
     }
   }
 
   async function handleStartToggle(taskId) {
-    const res = await fetch(`${API_BASE}/${taskId}/start/`, { method: 'POST' })
-    if (res.ok) {
-      const updated = await res.json()
-      setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)))
+    try {
+      const res = await fetch(`${API_BASE}/${taskId}/start/`, { method: 'POST' })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        const hint = data?.hint || 'Something unseen stayed your hand.'
+        setCardHints((prev) => ({ ...prev, [taskId]: hint }))
+        setGlobalHint(hint)
+        return
+      }
+      setCardHints((prev) => {
+        const next = { ...prev }
+        delete next[taskId]
+        return next
+      })
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? data : t)))
+    } catch {
+      setGlobalHint('Network error while updating task status.')
     }
   }
 
   async function handleComplete(taskId) {
     setGlobalHint(null)
-    const res = await fetch(`${API_BASE}/${taskId}/complete/`, { method: 'POST' })
-    const data = await res.json()
-    if (!res.ok) {
-      const hint = data.hint || 'Something unseen stayed your hand.'
-      setCardHints((prev) => ({ ...prev, [taskId]: hint }))
-      setGlobalHint(hint)
-      return
+    try {
+      const res = await fetch(`${API_BASE}/${taskId}/complete/`, { method: 'POST' })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        const hint = data?.hint || 'Something unseen stayed your hand.'
+        setCardHints((prev) => ({ ...prev, [taskId]: hint }))
+        setGlobalHint(hint)
+        return
+      }
+      setCardHints((prev) => {
+        const next = { ...prev }
+        delete next[taskId]
+        return next
+      })
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? data : t)))
+    } catch {
+      setGlobalHint('Network error while completing task.')
     }
-    setCardHints((prev) => {
-      const next = { ...prev }
-      delete next[taskId]
-      return next
-    })
-    setTasks((prev) => prev.map((t) => (t.id === taskId ? data : t)))
   }
 
   async function handleDelete(taskId) {
-    await fetch(`${API_BASE}/${taskId}/`, { method: 'DELETE' })
-    setTasks((prev) => prev.filter((t) => t.id !== taskId))
-    setSelectedIds((prev) => prev.filter((id) => id !== taskId))
+    try {
+      const res = await fetch(`${API_BASE}/${taskId}/`, { method: 'DELETE' })
+      if (!res.ok) {
+        setGlobalHint('Could not delete task. Please try again.')
+        return
+      }
+      setTasks((prev) => prev.filter((t) => t.id !== taskId))
+      setSelectedIds((prev) => prev.filter((id) => id !== taskId))
+    } catch {
+      setGlobalHint('Network error while deleting task.')
+    }
   }
 
   async function handleBulkDelete() {
     if (selectedIds.length === 0) return
     const ids = [...selectedIds]
-    await Promise.all(ids.map((id) => fetch(`${API_BASE}/${id}/`, { method: 'DELETE' })))
-    const idSet = new Set(ids)
-    setTasks((prev) => prev.filter((t) => !idSet.has(t.id)))
-    setSelectedIds([])
+    try {
+      const results = await Promise.all(
+        ids.map(async (id) => {
+          const res = await fetch(`${API_BASE}/${id}/`, { method: 'DELETE' })
+          return res.ok ? id : null
+        }),
+      )
+      const deletedSet = new Set(results.filter((id) => id !== null))
+      setTasks((prev) => prev.filter((t) => !deletedSet.has(t.id)))
+      setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)))
+    } catch {
+      setGlobalHint('Network error while deleting selected tasks.')
+    }
   }
 
   function handleSort(key) {
@@ -923,7 +997,7 @@ export default function TaskBoard() {
                         todoTasks.map((task) => (
                           <div
                             key={task.id}
-                            draggable
+                            draggable={!task.lockedActive}
                             onDragStart={(e) => handleDragStart(e, task)}
                             className={`${styles.kCard} ${CARD_PRIO_CLASS[task.priority] || ''}`}
                           >
@@ -1017,7 +1091,7 @@ export default function TaskBoard() {
                         inProgressTasks.map((task) => (
                           <div
                             key={task.id}
-                            draggable
+                            draggable={!task.lockedActive}
                             onDragStart={(e) => handleDragStart(e, task)}
                             className={`${styles.kCard} ${CARD_PRIO_CLASS[task.priority] || ''}`}
                           >
@@ -1325,6 +1399,12 @@ export default function TaskBoard() {
                   />
                 </div>
               </div>
+
+              {formError && (
+                <div className={styles.formError} role="alert">
+                  {formError}
+                </div>
+              )}
 
               <div className={styles.modalActions}>
                 <button

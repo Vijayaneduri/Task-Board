@@ -4,7 +4,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from .models import Task
-from .rules import evaluate_completion, get_lock_expiration
+from .rules import LOCKED_HINT, evaluate_completion, get_lock_expiration, is_task_locked
 from .serializers import TaskSerializer
 
 
@@ -23,6 +23,11 @@ class TaskViewSet(viewsets.ModelViewSet):
         if task.is_completed:
             return Response(
                 {'hint': 'What is already finished cannot be begun anew.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if is_task_locked(task, timezone.now()):
+            return Response(
+                {'hint': LOCKED_HINT},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         task.is_in_progress = not task.is_in_progress

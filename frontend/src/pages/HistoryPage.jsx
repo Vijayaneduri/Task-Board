@@ -131,12 +131,19 @@ export default function HistoryPage() {
     fetch('/api/tasks/')
       .then((r) => (r.ok ? r.json() : []))
       .then(setTasks)
+      .catch(() => setTasks([]))
       .finally(() => setLoading(false))
   }, [])
 
   async function handleDelete(taskId) {
-    await fetch(`/api/tasks/${taskId}/`, { method: 'DELETE' })
-    setTasks((prev) => prev.filter((t) => t.id !== taskId))
+    try {
+      const res = await fetch(`/api/tasks/${taskId}/`, { method: 'DELETE' })
+      if (res.ok) {
+        setTasks((prev) => prev.filter((t) => t.id !== taskId))
+      }
+    } catch {
+      // Keep row intact if delete fails
+    }
   }
 
   function handleSort(key) {
@@ -193,7 +200,7 @@ export default function HistoryPage() {
 
   return (
     <div className="app-shell">
-      <Sidebar onOpenAdd={() => navigate('/')} />
+      <Sidebar onOpenAdd={() => navigate('/', { state: { openAdd: true } })} />
 
       <main className={`${shared.mainArea} ${shared.waveMain}`}>
         <svg

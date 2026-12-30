@@ -41,7 +41,7 @@ export default function RulesPage() {
 
   return (
     <div className="app-shell">
-      <Sidebar onOpenAdd={() => navigate('/')} />
+      <Sidebar onOpenAdd={() => navigate('/', { state: { openAdd: true } })} />
 
       <main className={`${shared.mainArea} ${shared.waveMain}`}>
         <svg
