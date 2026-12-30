@@ -1,0 +1,200 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.headerRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.headerCompact {
+  margin-bottom: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.panel {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #e6eefc;
+  border-radius: 22px;
+  padding: 2rem;
+  min-height: 440px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-shadow: 0 14px 34px rgba(15, 95, 232, 0.055), 0 2px 8px rgba(15, 23, 42, 0.025);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 2rem 1rem;
+}
+
+.emptySvg {
+  width: min(100%, 260px);
+  height: auto;
+  margin-bottom: 0.95rem;
+}
+
+.empty h2 {
+  margin: 0 0 0.45rem;
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #071a44;
+}
+
+.empty p {
+  margin: 0;
+  max-width: 440px;
+  font-size: 0.96rem;
+  line-height: 1.55;
+  color: #334155;
+}
+
+.dateCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.dateCell svg {
+  color: #64748b;
+}
+
+.dateDone {
+  color: #15803d;
+  font-weight: 600;
+}
+
+.dateDone svg {
+  color: #16a34a;
+}
+
+.mobileWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.mobileList {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.mobileCard {
+  background: #ffffff;
+  border: 1px solid #e5edf9;
+  border-left: 4px solid #16a34a;
+  border-radius: 16px;
+  padding: 0.95rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  box-shadow: 0 6px 18px rgba(15, 95, 232, 0.045);
+  min-width: 0;
+}
+
+.mobileCardTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.mobileTitle {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #071a44;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.mobileBadges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mobileDates {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid #eef3fb;
+}
+
+.mobileEmpty {
+  background: #ffffff;
+  border: 1px solid #e5edf9;
+  border-radius: 16px;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.mobileFooter {
+  border-radius: 14px;
+  border: 1px solid #e5edf9;
+}
+
+@media (max-width: 900px) {
+  .headerRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.9rem;
+    margin-bottom: 1.15rem;
+  }
+
+  .headerRow > div:last-child {
+    width: 100%;
+  }
+
+  .panel {
+    min-height: 320px;
+    padding: 1.5rem 1rem;
+    border-radius: 18px;
+  }
+
+  .empty {
+    padding: 1rem 0.5rem;
+  }
+
+  .emptySvg {
+    width: min(100%, 210px);
+  }
+
+  .empty h2 {
+    font-size: 1.3rem;
+  }
+
+  .empty p {
+    font-size: 0.88rem;
+  }
+}
